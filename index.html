@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>輪軌接觸力學 Wheel–Rail Contact</title>
+<style>
+:root{--bg:#141017;--card:#201826;--card2:#2a2036;--ink:#f4eef8;--mut:#b8a8c8;--acc:#ff8a3d;--acc2:#b388ff;--bad:#ff6b6b;--ok:#4ade80;--line:#3d2f4f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;line-height:1.55}
+header{padding:22px 16px 8px;max-width:1180px;margin:auto}
+h1{margin:0;font-size:clamp(24px,5vw,38px)}h1 .en{color:var(--acc);font-size:.52em;display:block;letter-spacing:.14em;text-transform:uppercase}
+.sub{color:var(--mut);max-width:860px}
+main{max-width:1180px;margin:auto;padding:10px 16px 30px;display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{margin:0 0 10px;font-size:18px}.card h2 span{color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 18px}
+.ctl label{display:flex;justify-content:space-between;font-size:14px;color:var(--mut)}
+.ctl label b{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px}
+.kpi .t{font-size:13px;color:var(--mut)}.kpi .v{font-size:23px;font-weight:700;font-variant-numeric:tabular-nums}.kpi .u{font-size:13px;color:var(--mut)}
+canvas{width:100%;height:auto;display:block;background:#100b16;border:1px solid var(--line);border-radius:10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+button{background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:15px;cursor:pointer}
+button:hover{border-color:var(--acc);color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+th{color:var(--mut)}
+.note{color:var(--mut);font-size:14px}.formula{background:#100b16;border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-family:ui-monospace,monospace;font-size:14px;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:auto;padding:0 16px 34px;color:var(--mut);font-size:13px}
+.warn{color:var(--bad);font-weight:700}.good{color:var(--ok);font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:760px){.two{grid-template-columns:1fr}.kpi .v{font-size:19px}}
+</style>
+</head>
+<body>
+<header>
+<h1><span class="en">Wheel–Rail Contact Mechanics</span>輪軌接觸力學</h1>
+<p class="sub">Hertz 接觸橢圓（橢圓積分數值求解）、Kalker 線性蠕滑力與摩擦飽和、蛇行運動（hunting）Klingel 波長，以及輪對橫移—搖頭耦合系統的特徵值穩定性與臨界速度。</p>
+</header>
+<main>
+<section class="card">
+<h2><span>01</span> 參數</h2>
+<div class="btns" id="presets">
+<button data-preset="hsr">高速輪對（新踏面）</button>
+<button data-preset="worn">磨耗踏面（等效錐度高）</button>
+<button data-preset="freight">貨運重載</button>
+<button data-preset="stiff">強一系懸吊</button>
+</div>
+<div class="grid" id="controls"></div>
+<p class="note">等效橫向半徑 R<sub>y</sub> 由軌頭與踏面橫向曲率合成（1/R<sub>y</sub>=1/R<sub>軌頭</sub>±1/R<sub>踏面</sub>，凹凸號依型面）；蠕滑率以千分比（‰）輸入，1‰ 為典型牽引／導向蠕滑量級。</p>
+</section>
+
+<section class="card">
+<h2><span>02</span> 接觸斑與蠕滑力</h2>
+<div class="kpis" id="kpis"></div>
+<p class="note" id="creepNote"></p>
+<div class="two">
+<div><canvas id="patch" width="520" height="400"></canvas>
+<p class="note">接觸橢圓（俯視，x 為滾動方向）與壓力分布 p(x,y)=p₀√(1−x²/a²−y²/b²)，顏色越亮壓力越高。</p></div>
+<div><canvas id="creepChart" width="520" height="400"></canvas>
+<p class="note">蠕滑力—蠕滑率曲線：小蠕滑時斜率由 Kalker 係數決定，大蠕滑時飽和於摩擦極限 μN（全滑動）。</p></div>
+</div>
+</section>
+
+<section class="card">
+<h2><span>03</span> 蛇行穩定性：特徵值實部 σ(v)</h2>
+<div class="kpis" id="kpis2"></div>
+<p class="note" id="verdict"></p>
+<canvas id="chartStab" width="1040" height="420"></canvas>
+<p class="note">σ&lt;0 擾動衰減（穩定），σ&gt;0 擾動指數增長（蛇行失穩）；σ=0 交點即臨界速度。特徵值由狀態矩陣特徵多項式（Faddeeva–LeVerrier）＋ Durand–Kerner 求根得到。</p>
+</section>
+
+<section class="card">
+<h2><span>04</span> 擾動響應 y(t)（目前速度，RK4）</h2>
+<canvas id="chartResp" width="1040" height="380"></canvas>
+<p class="note">輪對初始橫移 5 mm 後的自由響應（線性模型；失穩時振幅增長至輪緣接觸為止，圖中截斷顯示）。</p>
+</section>
+
+<section class="card">
+<h2><span>05</span> 模型方程式</h2>
+<div class="formula">Hertz: B/A = [E(e)/(1−e²)−K(e)]/[K(e)−E(e)]，a³ = 3N·K(e)/[2πE*(A+B)]，p₀ = 3N/(2πab)</div>
+<div class="formula">Kalker: F<sub>x</sub>=−GabC₁₁ξ<sub>x</sub>，F<sub>y</sub>=−GabC₂₂ξ<sub>y</sub>，M<sub>z</sub>=−G(ab)<sup>3/2</sup>C₂₃φ，飽和 |F|≤μN</div>
+<div class="formula">Klingel: λ = 2π√(r₀·e/γ)　　f<sub>hunt</sub> = v/λ</div>
+<div class="formula">mÿ + (2f₂₂/v)ẏ − 2f₂₂ψ + k<sub>y</sub>y = 0　　I<sub>z</sub>ψ̈ + (2f₁₁e²/v)ψ̇ + (2f₁₁eγ/r₀)y + k<sub>ψ</sub>ψ = 0</div>
+<p class="note">A=1/(2R<sub>x</sub>)、B=1/(2R<sub>y</sub>)，K、E 為第一、二類完全橢圓積分（AGM 與數值積分求值，e 為橢圓離心率）；f₁₁=GabC₁₁、f₂₂=GabC₂₂ 為單輪蠕滑係數，e 為左右接觸點半距，γ 為等效錐度。蠕滑力以 tanh 型飽和近似 Shen–Hedrick–Elkins／Vermeulen–Johnson 的非線性飽和行為。</p>
+</section>
+</main>
+<footer>
+<p>免責聲明：本網站為非營利教育用途之教學模型。Hertz 理論假設光滑彈性半空間與橢圓接觸，Kalker 線性理論與係數表為近似插值，蛇行分析為單一輪對線性模型（未含轉向架、輪緣接觸、非線性蠕滑飽和對極限環的影響）；所有數值皆為示意近似，不可作為車輛動力學設計、臨界速度認定或營運安全之依據。</p>
+</footer>
+<script>
+"use strict";
+var DEFAULTS={axleT:17,wheelRmm:460,ryMm:300,mu:0.35,xiX:1.0,xiY:0.6,spin:0.2,
+ vKmh:200,conicity:0.15,kyMN:4,kpsiMN:0.8,cyKN:0,cpsiKN:0,massKg:1400,izKgM2:800,halfGaugeMm:717.5};
+var PRESETS={
+ hsr:{axleT:17,wheelRmm:460,ryMm:300,mu:0.35,xiX:1,xiY:0.6,spin:0.2,vKmh:300,conicity:0.12,kyMN:5,kpsiMN:1.1,cyKN:10,cpsiKN:8,massKg:1400,izKgM2:800,halfGaugeMm:717.5},
+ worn:{axleT:17,wheelRmm:450,ryMm:260,mu:0.35,xiX:1,xiY:0.8,spin:0.3,vKmh:200,conicity:0.32,kyMN:4,kpsiMN:0.8,cyKN:0,cpsiKN:0,massKg:1450,izKgM2:820,halfGaugeMm:717.5},
+ freight:{axleT:25,wheelRmm:420,ryMm:280,mu:0.4,xiX:1.5,xiY:1,spin:0.2,vKmh:100,conicity:0.2,kyMN:6,kpsiMN:1.4,cyKN:5,cpsiKN:5,massKg:1600,izKgM2:900,halfGaugeMm:717.5},
+ stiff:{axleT:17,wheelRmm:460,ryMm:300,mu:0.35,xiX:1,xiY:0.6,spin:0.2,vKmh:300,conicity:0.15,kyMN:12,kpsiMN:3,cyKN:20,cpsiKN:15,massKg:1400,izKgM2:800,halfGaugeMm:717.5}
+};
+function merge(p){var o={},k;for(k in DEFAULTS)o[k]=DEFAULTS[k];if(p)for(k in p)o[k]=p[k];return o;}
+/* complete elliptic integrals, modulus e */
+function ellK(e){var a=1,b=Math.sqrt(Math.max(0,1-e*e));
+  for(var i=0;i<60;i++){var an=(a+b)/2;b=Math.sqrt(a*b);a=an;}return Math.PI/(2*a);}
+function ellE(e){var n=360,s=0;
+  for(var i=0;i<=n;i++){var th=Math.PI/2*i/n;
+    var f=Math.sqrt(1-e*e*Math.pow(Math.sin(th),2));
+    s+=f*(i===0||i===n?1:(i%2?4:2));}
+  return s*(Math.PI/2/n)/3;}
+function hertz(N,Rx,Ry,E,nu){
+  E=E||210e9;nu=(nu===undefined?0.3:nu);
+  var Estar=1/(2*(1-nu*nu)/E);
+  var A=1/(2*Rx),B=1/(2*Ry),swap=false;
+  if(B<A){var t=A;A=B;B=t;swap=true;}
+  var ratio=B/A,e=0;
+  if(ratio>1.000001){
+    var lo=0,hi=0.999999;
+    function f(ee){var K=ellK(ee),E2=ellE(ee);return (E2/(1-ee*ee)-K)/(K-E2);}
+    for(var i=0;i<50;i++){var mid=(lo+hi)/2;if(f(mid)<ratio)lo=mid;else hi=mid;}
+    e=(lo+hi)/2;
+  }
+  var K=ellK(e);
+  var a=Math.cbrt(3*N*K/(2*Math.PI*Estar*(A+B)));
+  var b=a*Math.sqrt(1-e*e);
+  if(swap){var t2=a;a=b;b=t2;}
+  var area=Math.PI*a*b;
+  return {a:a,b:b,e:e,area:area,p0:3*N/(2*Math.PI*a*b),pMean:N/area,Estar:Estar,
+    delta:(A+B)*Math.pow(Math.max(a,b),2)*ellE(e)/K};
+}
+/* Kalker coefficients, approx table vs a/b (nu=0.3), log-log interpolation */
+var KALKER=[[0.2,2.35,1.45,0.25],[0.35,2.62,1.70,0.34],[0.5,2.85,1.92,0.40],
+ [0.75,3.08,2.18,0.47],[1,3.29,2.40,0.51],[1.5,3.60,2.72,0.58],
+ [2,3.85,2.98,0.63],[3,4.25,3.35,0.69],[5,4.75,3.85,0.76]];
+function kalkerCoeffs(ab){
+  var t=KALKER;
+  if(ab<=t[0][0])return {c11:t[0][1],c22:t[0][2],c23:t[0][3]};
+  for(var i=1;i<t.length;i++){
+    if(ab<=t[i][0]){
+      var f=Math.log(ab/t[i-1][0])/Math.log(t[i][0]/t[i-1][0]);
+      return {c11:t[i-1][1]+f*(t[i][1]-t[i-1][1]),
+              c22:t[i-1][2]+f*(t[i][2]-t[i-1][2]),
+              c23:t[i-1][3]+f*(t[i][3]-t[i-1][3])};
+    }
+  }
+  var last=t[t.length-1];return {c11:last[1],c22:last[2],c23:last[3]};
+}
+function contact(p){p=merge(p);
+  var N=p.axleT*1000*9.81/2; // per wheel
+  var h=hertz(N,p.wheelRmm/1000,p.ryMm/1000);
+  var G=210e9/(2*(1+0.3)),kc=kalkerCoeffs(h.a/h.b);
+  return {N:N,h:h,G:G,kc:kc,f11:G*h.a*h.b*kc.c11,f22:G*h.a*h.b*kc.c22};
+}
+function creepForces(p){p=merge(p);var c=contact(p);
+  var fxLin=-c.f11*p.xiX/1000, fyLin=-c.f22*p.xiY/1000;
+  var mzLin=-c.G*Math.pow(c.h.a*c.h.b,1.5)*c.kc.c23*p.spin;
+  var mag=Math.hypot(fxLin,fyLin),limit=p.mu*c.N;
+  var scale=mag>1e-9?limit*Math.tanh(mag/limit)/mag:1;
+  return {fx:fxLin*scale,fy:fyLin*scale,mz:mzLin,fxLin:fxLin,fyLin:fyLin,
+    mag:mag*scale,limit:limit,utilisation:mag*scale/limit,contact:c};
+}
+function klingel(p){p=merge(p);
+  return 2*Math.PI*Math.sqrt((p.wheelRmm/1000)*(p.halfGaugeMm/1000)/p.conicity);}
+/* state matrix eigenvalues: LeVerrier char. polynomial + Durand-Kerner */
+function stateMatrix(v,p){p=merge(p);var c=contact(p);
+  var m=p.massKg,Iz=p.izKgM2,e=p.halfGaugeMm/1000,r0=p.wheelRmm/1000;
+  var ky=p.kyMN*1e6,kpsi=p.kpsiMN*1e6,cy=p.cyKN*1000,cpsi=p.cpsiKN*1000;
+  return [[0,0,1,0],[0,0,0,1],
+    [-ky/m,2*c.f22/m,-(2*c.f22/v+cy)/m,0],
+    [-2*c.f11*e*p.conicity/(r0*Iz),-kpsi/Iz,0,-(2*c.f11*e*e/v+cpsi)/Iz]];
+}
+function charPoly(A){ // Faddeeva-LeVerrier, returns [1,c1,c2,c3,c4]
+  var n=4,M=[],coeffs=[1],i,j,k;
+  for(i=0;i<n;i++){M.push([]);for(j=0;j<n;j++)M[i].push(i===j?1:0);}
+  for(k=1;k<=n;k++){
+    var AM=[];
+    for(i=0;i<n;i++){AM.push([]);for(j=0;j<n;j++){var s=0;
+      for(var q=0;q<n;q++)s+=A[i][q]*M[q][j];AM[i].push(s);}}
+    var tr=0;for(i=0;i<n;i++)tr+=AM[i][i];
+    var ck=-tr/k;coeffs.push(ck);
+    for(i=0;i<n;i++)for(j=0;j<n;j++)M[i][j]=AM[i][j]+(i===j?ck:0);
+  }
+  return coeffs;
+}
+function polyRoots(c){ // Durand-Kerner, complex as [re,im]
+  var n=c.length-1,roots=[],i,j;
+  for(i=0;i<n;i++){var ang=2*Math.PI*i/n+0.4;roots.push([Math.cos(ang),Math.sin(ang)]);}
+  function mul(a,b){return [a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]];}
+  function div(a,b){var d=b[0]*b[0]+b[1]*b[1];
+    return [(a[0]*b[0]+a[1]*b[1])/d,(a[1]*b[0]-a[0]*b[1])/d];}
+  function evalP(z){var r=[c[0],0];
+    for(var q=1;q<c.length;q++){r=mul(r,z);r[0]+=c[q];}return r;}
+  for(var iter=0;iter<300;iter++){
+    var maxDelta=0;
+    for(i=0;i<n;i++){
+      var denom=[1,0];
+      for(j=0;j<n;j++)if(j!==i)denom=mul(denom,[roots[i][0]-roots[j][0],roots[i][1]-roots[j][1]]);
+      var delta=div(evalP(roots[i]),denom);
+      roots[i]=[roots[i][0]-delta[0],roots[i][1]-delta[1]];
+      maxDelta=Math.max(maxDelta,Math.hypot(delta[0],delta[1]));
+    }
+    if(maxDelta<1e-12)break;
+  }
+  return roots;
+}
+function eigenvalues(v,p){return polyRoots(charPoly(stateMatrix(v,p)));}
+function growthRate(vKmh,p){var ev=eigenvalues(vKmh/3.6,p);
+  var best=ev[0];ev.forEach(function(z){if(z[0]>best[0])best=z;});
+  return {sigma:best[0],freqHz:Math.abs(best[1])/(2*Math.PI),eigen:ev};}
+function criticalSpeed(p){p=merge(p);
+  var lo=20,hi=600;
+  if(growthRate(lo,p).sigma>0)return lo;
+  if(growthRate(hi,p).sigma<0)return Infinity;
+  for(var i=0;i<42;i++){var mid=(lo+hi)/2;
+    if(growthRate(mid,p).sigma<0)lo=mid;else hi=mid;}
+  return (lo+hi)/2;}
+function simulateResponse(p){p=merge(p);var v=p.vKmh/3.6,c=contact(p);
+  var m=p.massKg,Iz=p.izKgM2,e=p.halfGaugeMm/1000,r0=p.wheelRmm/1000;
+  var ky=p.kyMN*1e6,kpsi=p.kpsiMN*1e6,cy=p.cyKN*1000,cpsi=p.cpsiKN*1000;
+  var dt=0.001,dur=4,s=[0.005,0,0,0],pts=[];
+  function deriv(s){
+    return [s[2],s[3],
+      (-(2*c.f22/v+cy)*s[2]+2*c.f22*s[1]-ky*s[0])/m,
+      (-(2*c.f11*e*e/v+cpsi)*s[3]-2*c.f11*e*p.conicity/r0*s[0]-kpsi*s[1])/Iz];
+  }
+  for(var i=0;i<=dur/dt;i++){
+    if(i%10===0)pts.push([i*dt,s[0]*1000]);
+    if(Math.abs(s[0])>0.06)break;
+    var k1=deriv(s),s2=s.map(function(q,j){return q+dt/2*k1[j];}),k2=deriv(s2),
+        s3=s.map(function(q,j){return q+dt/2*k2[j];}),k3=deriv(s3),
+        s4=s.map(function(q,j){return q+dt*k3[j];}),k4=deriv(s4);
+    s=s.map(function(q,j){return q+dt/6*(k1[j]+2*k2[j]+2*k3[j]+k4[j]);});
+  }
+  return pts;
+}
+window.__app={DEFAULTS:DEFAULTS,PRESETS:PRESETS,ellK:ellK,ellE:ellE,hertz:hertz,
+ kalkerCoeffs:kalkerCoeffs,contact:contact,creepForces:creepForces,klingel:klingel,
+ stateMatrix:stateMatrix,charPoly:charPoly,polyRoots:polyRoots,eigenvalues:eigenvalues,
+ growthRate:growthRate,criticalSpeed:criticalSpeed,simulateResponse:simulateResponse};
+
+/* ---------- UI ---------- */
+var CTLS=[
+ ["axleT","軸重",10,32,0.5," t"],["wheelRmm","車輪半徑 r₀",340,560,5," mm"],
+ ["ryMm","等效橫向半徑 Ry",120,900,10," mm"],["mu","摩擦係數 μ",0.05,0.6,0.01,""],
+ ["xiX","縱向蠕滑率 ξx",-8,8,0.1," ‰"],["xiY","橫向蠕滑率 ξy",-8,8,0.1," ‰"],
+ ["spin","自旋蠕滑 φ",-2,2,0.05," 1/m"],["vKmh","速度",40,420,5," km/h"],
+ ["conicity","等效錐度 γ",0.03,0.5,0.01,""],["kyMN","一系橫向剛度 ky",0,20,0.5," MN/m"],
+ ["kpsiMN","一系搖頭剛度 kψ",0,6,0.1," MN·m/rad"],["cyKN","橫向阻尼 cy",0,80,1," kN·s/m"],
+ ["cpsiKN","搖頭阻尼 cψ",0,80,1," kN·m·s/rad"],["massKg","輪對質量",900,2200,25," kg"],
+ ["izKgM2","輪對搖頭慣量 Iz",400,1400,25," kg·m²"]];
+var state=merge(null);
+var ctlBox=document.getElementById("controls");
+CTLS.forEach(function(c){
+  var d=document.createElement("div");d.className="ctl";
+  d.innerHTML='<label>'+c[1]+'<b id="val-'+c[0]+'"></b></label>'+
+   '<input type="range" id="in-'+c[0]+'" min="'+c[2]+'" max="'+c[3]+'" step="'+c[4]+'">';
+  ctlBox.appendChild(d);
+  d.querySelector("input").addEventListener("input",function(e){state[c[0]]=parseFloat(e.target.value);render();});
+});
+function fmt(x,d){return isFinite(x)?x.toFixed(d===undefined?0:d):"∞";}
+function syncControls(){CTLS.forEach(function(c){
+  var inp=document.getElementById("in-"+c[0]);if(inp)inp.value=state[c[0]];
+  var lab=document.getElementById("val-"+c[0]);
+  if(lab)lab.textContent=(Math.round(state[c[0]]*100)/100)+c[5];});}
+function ctxOf(id){var cv=document.getElementById(id);if(!cv)return null;
+  try{return cv.getContext("2d");}catch(e){return null;}}
+function axes(ctx,W,H,xmin,xmax,ymin,ymax,xlab,ylab){
+  var L=64,R=14,T=14,B=42;ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle="#3d2f4f";ctx.fillStyle="#b8a8c8";ctx.font="13px system-ui";ctx.lineWidth=1;
+  for(var i=0;i<=5;i++){var x=L+(W-L-R)*i/5,y=T+(H-T-B)*i/5;
+    ctx.beginPath();ctx.moveTo(x,T);ctx.lineTo(x,H-B);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(W-R,y);ctx.stroke();
+    ctx.textAlign="center";ctx.fillText(fmt(xmin+(xmax-xmin)*i/5),x,H-B+20);
+    ctx.textAlign="right";ctx.fillText(fmt(ymin+(ymax-ymin)*(5-i)/5,Math.abs(ymax-ymin)<3?1:0),L-6,y+4);}
+  ctx.textAlign="center";ctx.fillText(xlab,(L+W-R)/2,H-4);
+  ctx.save();ctx.translate(16,(T+H-B)/2);ctx.rotate(-Math.PI/2);ctx.fillText(ylab,0,0);ctx.restore();
+  return {x:function(v){return L+(W-L-R)*(v-xmin)/(xmax-xmin);},
+          y:function(v){return T+(H-T-B)*(1-(v-ymin)/(ymax-ymin));}};
+}
+function line(ctx,pts,ax,color,dash){ctx.strokeStyle=color;ctx.lineWidth=2.4;ctx.setLineDash(dash||[]);
+  ctx.beginPath();pts.forEach(function(p,i){var X=ax.x(p[0]),Y=ax.y(p[1]);
+  if(i===0)ctx.moveTo(X,Y);else ctx.lineTo(X,Y);});ctx.stroke();ctx.setLineDash([]);}
+function legend(ctx,items){ctx.font="14px system-ui";ctx.textAlign="left";
+  items.forEach(function(it,i){ctx.strokeStyle=it[1];ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(76,30+i*20);ctx.lineTo(104,30+i*20);ctx.stroke();
+  ctx.fillStyle="#f4eef8";ctx.fillText(it[0],110,35+i*20);});}
+function kpiHtml(list){return list.map(function(k){
+  return '<div class="kpi"><div class="t">'+k[0]+'</div><div class="v">'+k[1]+' <span class="u">'+k[2]+'</span></div></div>';}).join("");}
+function render(){
+  syncControls();
+  var cf=creepForces(state),h=cf.contact.h,lam=klingel(state);
+  var gr=growthRate(state.vKmh,state),vc=criticalSpeed(state);
+  document.getElementById("kpis").innerHTML=kpiHtml([
+   ["接觸半軸 a（滾動向）",fmt(h.a*1000,2),"mm"],["接觸半軸 b（橫向）",fmt(h.b*1000,2),"mm"],
+   ["接觸面積",fmt(h.area*1e6),"mm²"],["最大壓力 p₀",fmt(h.p0/1e9,2),"GPa"],
+   ["平均壓力",fmt(h.pMean/1e9,2),"GPa"],["法向載重/輪",fmt(cf.contact.N/1000,1),"kN"],
+   ["Fx（縱向蠕滑力）",fmt(cf.fx/1000,2),"kN"],["Fy（橫向蠕滑力）",fmt(cf.fy/1000,2),"kN"],
+   ["摩擦利用率",fmt(cf.utilisation*100)," %"]]);
+  document.getElementById("creepNote").textContent=
+   "Kalker 係數 C₁₁="+fmt(cf.contact.kc.c11,2)+"、C₂₂="+fmt(cf.contact.kc.c22,2)+
+   "、C₂₃="+fmt(cf.contact.kc.c23,2)+"（a/b="+fmt(h.a/h.b,2)+"）；蠕滑係數 f₁₁="+
+   fmt(cf.contact.f11/1e6,2)+" MN、f₂₂="+fmt(cf.contact.f22/1e6,2)+" MN（每單位蠕滑率）；自旋力矩 Mz="+
+   fmt(cf.mz,1)+" N·m。"+(cf.utilisation>0.85?"蠕滑力已接近摩擦極限，趨近全滑動（牽引／煞車黏著不足或導向飽和）。":"蠕滑力在線性區附近，未達摩擦飽和。");
+  document.getElementById("kpis2").innerHTML=kpiHtml([
+   ["Klingel 波長 λ",fmt(lam,2),"m"],["蛇行頻率 @目前速",fmt(state.vKmh/3.6/lam,2),"Hz"],
+   ["特徵值實部 σ",fmt(gr.sigma,3),"1/s"],["主導模態頻率",fmt(gr.freqHz,2),"Hz"],
+   ["臨界速度",isFinite(vc)?fmt(vc):">600","km/h"],
+   ["速度裕度",isFinite(vc)?fmt(vc-state.vKmh):"—","km/h"]]);
+  var vd=document.getElementById("verdict");
+  if(gr.sigma>0)vd.innerHTML='<span class="warn">目前速度已超過臨界速度</span>：蛇行擾動以 σ='+fmt(gr.sigma,2)+' 1/s 指數增長，實車將發展為輪緣撞擊的極限環。降低等效錐度（修整踏面）、提高一系搖頭剛度／阻尼可提高臨界速度。';
+  else vd.innerHTML='<span class="good">目前速度穩定</span>：擾動以 σ='+fmt(gr.sigma,2)+' 1/s 衰減'+(isFinite(vc)?('，距臨界速度尚有 '+fmt(vc-state.vKmh)+' km/h 裕度。'):'，600 km/h 內未見失穩。');
+  /* patch */
+  var ctx=ctxOf("patch");
+  if(ctx){var W=520,H=400;ctx.clearRect(0,0,W,H);
+    var scale=Math.min((W-110)/(2*h.a*1000),(H-110)/(2*h.b*1000));
+    var cx=W/2,cy=H/2,step=4;
+    for(var px=20;px<W-20;px+=step)for(var py=20;py<H-40;py+=step){
+      var q=Math.pow((px-cx)/(h.a*1000*scale),2)+Math.pow((py-cy)/(h.b*1000*scale),2);
+      if(q<1){var pr=Math.sqrt(1-q);
+        ctx.fillStyle="rgb("+Math.round(60+195*pr)+","+Math.round(30+110*pr)+","+Math.round(90+40*(1-pr))+")";
+        ctx.fillRect(px,py,step,step);}}
+    ctx.strokeStyle="#f4eef8";ctx.lineWidth=1.6;ctx.beginPath();
+    ctx.ellipse(cx,cy,h.a*1000*scale,h.b*1000*scale,0,0,7);ctx.stroke();
+    ctx.fillStyle="#b8a8c8";ctx.font="14px system-ui";ctx.textAlign="center";
+    ctx.fillText("x 滾動方向 →   2a = "+fmt(2*h.a*1000,1)+" mm",cx,H-14);
+    ctx.save();ctx.translate(18,cy);ctx.rotate(-Math.PI/2);
+    ctx.fillText("y 橫向   2b = "+fmt(2*h.b*1000,1)+" mm",0,0);ctx.restore();
+    ctx.fillStyle="#fff";ctx.fillText("p₀="+fmt(h.p0/1e9,2)+" GPa",cx,30);}
+  /* creep curve */
+  ctx=ctxOf("creepChart");
+  if(ctx){var pts=[],lim=cf.limit/1000;
+    for(var xi=-10;xi<=10;xi+=0.25){var q=merge(state);q.xiX=xi;q.xiY=0;
+      pts.push([xi,creepForces(q).fx/1000]);}
+    var ax=axes(ctx,520,400,-10,10,-lim*1.15,lim*1.15,"縱向蠕滑率 ξx (‰)","Fx (kN)");
+    line(ctx,[[-10,-lim],[10,-lim]],ax,"#ff6b6b",[6,5]);
+    line(ctx,[[-10,lim],[10,lim]],ax,"#ff6b6b",[6,5]);
+    line(ctx,pts,ax,"#ff8a3d");
+    ctx.fillStyle="#4ade80";ctx.beginPath();
+    ctx.arc(ax.x(state.xiX),ax.y(cf.fx/1000),6,0,7);ctx.fill();
+    legend(ctx,[["Fx(ξx)","#ff8a3d"],["±μN 摩擦極限","#ff6b6b"]]);}
+  /* stability */
+  ctx=ctxOf("chartStab");
+  if(ctx){var sp=[],smin=0,smax=0;
+    for(var v=40;v<=420;v+=10){var s=growthRate(v,state).sigma;
+      sp.push([v,s]);smin=Math.min(smin,s);smax=Math.max(smax,s);}
+    var pad=(smax-smin)*0.15+0.2;
+    var ax2=axes(ctx,1040,420,40,420,smin-pad,smax+pad,"速度 (km/h)","σ = max Re(λ) (1/s)");
+    line(ctx,[[40,0],[420,0]],ax2,"#b8a8c8",[6,5]);
+    line(ctx,sp,ax2,"#ff8a3d");
+    if(isFinite(vc)&&vc<=420){ctx.strokeStyle="#ff6b6b";ctx.setLineDash([4,4]);
+      ctx.beginPath();ctx.moveTo(ax2.x(vc),ax2.y(smin-pad));ctx.lineTo(ax2.x(vc),ax2.y(smax+pad));ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle="#ff6b6b";ctx.font="15px system-ui";ctx.textAlign="left";
+      ctx.fillText("臨界速度 "+fmt(vc)+" km/h",ax2.x(vc)+8,36);}
+    ctx.fillStyle="#4ade80";ctx.beginPath();
+    ctx.arc(ax2.x(state.vKmh),ax2.y(gr.sigma),6,0,7);ctx.fill();
+    legend(ctx,[["σ(v)","#ff8a3d"],["穩定邊界 σ=0","#b8a8c8"]]);}
+  /* response */
+  ctx=ctxOf("chartResp");
+  if(ctx){var resp=simulateResponse(state);
+    var ymax=6;resp.forEach(function(p){ymax=Math.max(ymax,Math.abs(p[1]));});
+    ymax=Math.min(ymax*1.15,70);
+    var ax3=axes(ctx,1040,380,0,4,-ymax,ymax,"時間 (s)","橫移 y (mm)");
+    line(ctx,[[0,0],[4,0]],ax3,"#b8a8c8",[6,5]);
+    line(ctx,resp.map(function(p){return [p[0],Math.max(-ymax,Math.min(ymax,p[1]))];}),ax3,"#b388ff");
+    legend(ctx,[["y(t)，y(0)=5 mm","#b388ff"]]);}
+}
+document.getElementById("presets").addEventListener("click",function(e){
+  var name=e.target&&e.target.getAttribute&&e.target.getAttribute("data-preset");
+  if(name&&PRESETS[name]){state=merge(PRESETS[name]);render();}});
+render();
+</script>
+</body>
+</html>
